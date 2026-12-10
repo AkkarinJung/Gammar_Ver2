@@ -430,7 +430,10 @@ bool Player2DShadow_TopContact()
     const float kContactDown   = -(capsule.radius + 0.45f);
     const float kJumpEscapeVel = 0.02f;
     const bool  isRising       = (player->Velocity.y > kJumpEscapeVel);
-    const float kMaxWalkSlopeTan = tanf(XMConvertToRadians(57.0f)); // 57 deg slope limit (was the raw angle, not its tangent)
+    // NOTE: compared against a tangent, so 57 means "about 89 degrees": practically every shadow edge is walkable.
+    // A real 57-degree limit (tan = 1.54) made steep shadow edges unwalkable and the 2D player flickered
+    // between standing on the shadow and being pushed off its side, so the original value is kept.
+    const float kMaxWalkSlopeTan = 57.0f;
 
     auto Dot3   = [](const XMFLOAT3& a, const XMFLOAT3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
     auto LenSqXZ = [](const XMFLOAT3& v) { return v.x * v.x + v.z * v.z; };

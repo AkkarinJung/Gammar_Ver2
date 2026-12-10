@@ -287,7 +287,9 @@ void Player3DCamera_Update()
 	}
 
 	// ホイールズーム（距離制御）
-	const float zoomSpeed = 0.06f;
+	// scrollWheelValue is in WHEEL_DELTA (120) units per notch: 0.06 * 120 = 7.2 per notch jumped
+	// across almost the whole 2.5..12 range. Now 0.5 units per notch.
+	const float zoomSpeed = 0.5f / 120.0f;
 	const float minDistance = 2.5f;
 	const float maxDistance = 12.0f;
 

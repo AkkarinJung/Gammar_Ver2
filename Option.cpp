@@ -301,7 +301,7 @@ void Option_Update()
                     if (leftPressed) Option_Reset();
                     break;
                 case OPTION_SELECT_BACK:
-                    if (leftPressed)
+                    if (leftPressed && GetFadeState() == FADE_NONE)	// don't restart a fade already running
                     {
                         XMFLOAT4 color(0.0f, 0.0f, 0.0f, 1.0f);
                         SetFade(40.0f, color, FADE_OUT, SCENE_TITLE);

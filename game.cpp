@@ -1,4 +1,4 @@
-//game.cpp
+﻿//game.cpp
 #include	"Manager.h"
 #include	"sprite.h"
 #include	"Game.h"
@@ -48,7 +48,7 @@ static bool LightMoved(const XMFLOAT3& a, const XMFLOAT3& b, float threshold = 0
 // BGM邂｡逅・
 static int g_Bgm3D = -1;  // 3D繝｢繝ｼ繝峨・BGM
 static int g_Bgm2D = -1;  // 2D繝｢繝ｼ繝峨・BGM
-static PLAYER_MODE g_PrevMode = MODE_3D;  // 蜑阪ヵ繝ｬ繝ｼ繝縺ｮ繝｢繝ｼ繝・
+static PLAYER_MODE g_PrevMode = MODE_3D;  // 蜑阪ヵ繝ｬ繝ｼ繝?縺ｮ繝｢繝ｼ繝・
 static const float CROSSFADE_DURATION = 2.0f;  // 繧ｯ繝ｭ繧ｹ繝輔ぉ繝ｼ繝画凾髢難ｼ育ｧ抵ｼ・
 
 
@@ -201,6 +201,9 @@ void Game_Finalize()
 	}
 
 	GetShadowManager()->Finalize();
+	// The collision system kept pointers into the shadow manager's prisms: clear them (they would dangle)
+	g_ActiveShadowPrisms.clear();
+	Collision_SetShadowPrisms(g_ActiveShadowPrisms);
 
 	field_Finalize();
 	SkyDome_Finalize();

@@ -22,7 +22,7 @@ void InitializeBillBoard()
 
 void FinalizeBillBoard()
 {
-    g_pVertexBuffer->Release();	//頂点バッファの解放
+    SAFE_RELEASE(g_pVertexBuffer);	//頂点バッファの解放
 }
 
 void DrawBillBoard(XMFLOAT3 pos, XMFLOAT2 size, XMFLOAT4 col, int bno, int wc, int hc)
@@ -36,6 +36,9 @@ void DrawBillBoard(XMFLOAT3 pos, XMFLOAT2 size, XMFLOAT4 col, int bno, int wc, i
 
 	// 頂点バッファへの仮想ポインタを取得
 	Vertex3D* v = (Vertex3D*)msr.pData;
+	// Clear the whole buffer: WRITE_DISCARD returns undefined memory, and leftover boneWeight
+	// values made the skinning vertex shader move the sprite off screen (random flicker)
+	ZeroMemory(v, sizeof(Vertex3D) * NUM_VERTEX);
 
 	//ブロックの縦横サイズを計算
 	float w = 1.0f / wc;

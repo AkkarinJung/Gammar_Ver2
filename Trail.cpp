@@ -67,6 +67,7 @@ void Trail_Draw()
 	D3D11_MAPPED_SUBRESOURCE msr;
 	g_pContext->Map(g_VertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &msr);
 	Vertex3D* vertex = (Vertex3D*)msr.pData;
+	ZeroMemory(vertex, sizeof(Vertex3D) * TRAIL_LENGTH * 2);	// clear leftover boneWeight (skinning shader)
 
 	//ƒJƒƒ‰‚ÌÀ•W‚ğæ“¾
 	XMFLOAT3 CameraPos = GetCameraPosition();

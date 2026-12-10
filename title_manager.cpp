@@ -190,6 +190,10 @@ void Title_Manager_Finalize()
 
 	g_ShadowPrisms.clear();
 	g_ActiveShadowPrisms.clear();
+	// The collision system kept pointers into g_ShadowPrisms: clear them (they would dangle)
+	Collision_SetShadowPrisms(g_ActiveShadowPrisms);
+	// Pairs with PlayerModeSwitchManager_Init() (its billboard texture leaked every title visit)
+	PlayerModeSwitchManager_Finalize();
 
 	field_Finalize();
 	Light_Finalize();
