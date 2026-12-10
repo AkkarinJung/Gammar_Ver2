@@ -158,10 +158,11 @@ static bool RaycastOBB_FullRotation(
 			// d>0 のとき -面に当たる（法線は -）
 			float sign = (d > 0.0f) ? -1.0f : 1.0f;
 
+			// sign is already chosen from the ray direction, so it must NOT flip on swap
+			// (flipping it gave the wrong face normal for rays with d < 0)
 			if (t1 > t2)
 			{
 				std::swap(t1, t2);
-				sign = -sign;
 			}
 
 			if (t1 > tmin)
@@ -502,6 +503,7 @@ void Shadow_Clear(ShadowPrism& prism)
 	prism.groundBandY = 0.25f;
 
 	prism.isValid = false;
+	prism.buildAttempted = false;
 	prism.lightDir = { 0, 0, 0 };
 }
 
@@ -511,7 +513,9 @@ bool Shadow_NeedsRebuild(
 	const MAPDATA& caster,
 	float threshold)
 {
-	if (!prism.isValid) return true;
+	// Rebuild once, then only when the inputs change. Invalid (no shadow) prisms used to
+	// request a rebuild every frame and used up the per-frame rebuild budget.
+	if (!prism.buildAttempted) return true;
 
 	const float t2 = threshold * threshold;
 
@@ -538,6 +542,12 @@ bool Shadow_Build(
 	const ShadowBuildConfig& config)
 {
 	Shadow_Clear(out);
+
+	// Remember the inputs even if the build fails (see Shadow_NeedsRebuild)
+	out.buildAttempted = true;
+	out.cachedLightPos = lightPos;
+	out.cachedCasterPos = caster.pos;
+	out.cachedCasterRotate = caster.rotate;
 
 	// 前提：光源と壁(Receiver)の間にCasterがあるときのみ影を作る
 	if (!IsCasterBetweenLightAndWall(lightPos, caster, receivers))

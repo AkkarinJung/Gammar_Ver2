@@ -24,9 +24,21 @@ using namespace mu;
 // グローバル変数
 //=========================================================================================================
 PLAYER g_Player3D;
-ID3D11Device* g_pDevice;
-ID3D11DeviceContext* g_pContext;
+static ID3D11Device* g_pDevice;
+static ID3D11DeviceContext* g_pContext;
 static float g_StopTime = 0.0f;
+
+// Clamp horizontal (XZ) speed by magnitude so diagonal movement is not faster than straight movement
+static void ClampHorizontalSpeed(XMFLOAT3& v, float maxSpeed)
+{
+	float lenSq = v.x * v.x + v.z * v.z;
+	if (maxSpeed > 0.0f && lenSq > maxSpeed * maxSpeed)
+	{
+		float s = maxSpeed / sqrtf(lenSq);
+		v.x *= s;
+		v.z *= s;
+	}
+}
 
 // コントローラー
 extern Controller gPad;
@@ -43,6 +55,7 @@ static XMFLOAT3 g_TriggerHalfSize = XMFLOAT3(
 	PLAYER3D_TRIGGER_HALF_Z
 );
 static bool isTrigger = false;
+static const float kDefaultMaxMoveSpeed = PLAYER().maxMoveSpeed;
 
 
 //=========================================================================================================
@@ -52,6 +65,16 @@ void Player3D_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 {
 	g_pDevice = pDevice;
 	g_pContext = pContext;
+
+	// Reset runtime flags (they survive between games because g_Player3D is global)
+	g_Player3D.Active = true;
+	g_Player3D.isDash = false;
+	g_Player3D.isPushing = false;
+	g_Player3D.isAuto = false;
+	g_Player3D.isGround = false;
+	g_Player3D.fountainJumped = false;
+	// Restore the base speed: leaving a stage mid-dash would otherwise keep the doubled speed as the new base
+	g_Player3D.maxMoveSpeed = kDefaultMaxMoveSpeed;
 
 	for (int i = 0; i < PLAYER_ANIM_MAX; i++) {
 		g_Player3D.Model[i] = NULL;
@@ -192,11 +215,10 @@ void Player3D_Update()
 void Player3D_Gravity()
 {
 	//// 水平加速度・速度制御（このブロックは挙動次第で整理可能）
-	if (g_Player3D.Velocity.x >= g_Player3D.maxMoveSpeed) g_Player3D.Velocity.x = g_Player3D.maxMoveSpeed;
-	else g_Player3D.Velocity.x += g_Player3D.Acceleration.x;
-
-	if (g_Player3D.Velocity.z >= g_Player3D.maxMoveSpeed) g_Player3D.Velocity.z = g_Player3D.maxMoveSpeed;
-	else g_Player3D.Velocity.z += g_Player3D.Acceleration.z;
+	// Clamp in both directions (only the positive side was clamped before)
+	g_Player3D.Velocity.x += g_Player3D.Acceleration.x;
+	g_Player3D.Velocity.z += g_Player3D.Acceleration.z;
+	ClampHorizontalSpeed(g_Player3D.Velocity, g_Player3D.maxMoveSpeed);
 
 	g_Player3D.Velocity.x *= 0.925f;
 	g_Player3D.Velocity.z *= 0.925f;
@@ -245,6 +267,7 @@ void Player3D_Respawn()
 	g_Player3D.Quaternion = g_Player3D.FirstQuaternion;
 
 	g_Player3D.maxMoveSpeed = g_Player3D.FirstMaxMoveSpeed;
+	g_Player3D.isDash = false;
 	Field_ReloadCurrentMap();
 	Collision_ResetShadowContactState();
 	return;
@@ -258,7 +281,8 @@ void Player3D_Move()
 
 	if (IsInputTrigger(JumpKey, gPad))
 	{
-		if (!g_Player3D.fountainJumped)
+		// Only accept a jump while grounded (pressing in the air used to lock input until landing)
+		if (!g_Player3D.fountainJumped && g_Player3D.isGround)
 		{
 			g_Player3D.state = PLAYER_STATE_JUMP;
 		}
@@ -413,22 +437,8 @@ void Player3D_Move()
 	}
 
 	// 最大速度クランプ（既存ロジックをそのまま使用）
-	if (g_Player3D.Velocity.x >= g_Player3D.maxMoveSpeed)
-	{
-		g_Player3D.Velocity.x = g_Player3D.maxMoveSpeed;
-	}
-	else if (g_Player3D.Velocity.x <= -g_Player3D.maxMoveSpeed)
-	{
-		g_Player3D.Velocity.x = -g_Player3D.maxMoveSpeed;
-	}
-	if (g_Player3D.Velocity.z >= g_Player3D.maxMoveSpeed)
-	{
-		g_Player3D.Velocity.z = g_Player3D.maxMoveSpeed;
-	}
-	else if (g_Player3D.Velocity.z <= -g_Player3D.maxMoveSpeed)
-	{
-		g_Player3D.Velocity.z = -g_Player3D.maxMoveSpeed;
-	}
+	// Clamp by XZ magnitude (per-axis clamp let diagonal movement reach sqrt(2) x max speed)
+	ClampHorizontalSpeed(g_Player3D.Velocity, g_Player3D.maxMoveSpeed);
 
 	// Dash開始
 	if (IsInputTrigger(DashKey, gPad))
@@ -441,28 +451,17 @@ void Player3D_Move()
 
 void Player3D_Jump()
 {
-	// DEBUG: track how many times this is called per jump
-	static int jumpCallCount = 0;
-	jumpCallCount++;
-
-	char buf[128];
-	sprintf(buf, "Player3D_Jump called: count=%d, isGround=%d\n",
-		jumpCallCount, g_Player3D.isGround);
-	OutputDebugStringA(buf);
 	if (g_Player3D.isGround)
 	{
-		jumpCallCount = 0;  // reset counter when actually jumping
-
-		OutputDebugStringA(">>> JUMP EXECUTED - Animation Reset!\n");
-
 		ModelResetAnimation(g_Player3D.Model[PLAYER_ANIM_JUMP]);
 
 		g_Player3D.CurrentAnimIndex = PLAYER_ANIM_JUMP;
 		g_Player3D.Velocity.y = g_Player3D.jumpPower;
 		g_Player3D.isGround = false;
-		g_Player3D.state = PLAYER_STATE_MOVE;
 	}
-
+	// Always leave the JUMP state (it used to stay here while airborne and freeze input).
+	// Return to DASH if the dash button was held so the dash can end normally on release.
+	g_Player3D.state = g_Player3D.isDash ? PLAYER_STATE_DASH : PLAYER_STATE_MOVE;
 }
 
 void Player3D_Change()
@@ -698,7 +697,7 @@ void Player3D_Idle()
 {
 	if (IsInputTrigger(JumpKey, gPad))
 	{
-		if (!g_Player3D.fountainJumped)
+		if (!g_Player3D.fountainJumped && g_Player3D.isGround)
 		{
 			g_Player3D.state = PLAYER_STATE_JUMP;
 		}

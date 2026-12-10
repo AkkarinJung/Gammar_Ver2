@@ -66,7 +66,9 @@ float Controller::ApplyDeadZone(SHORT value, SHORT deadZone) const
     int intDead = static_cast<int>(deadZone);
     if (std::abs(intVal) < intDead) return 0.0f;
     float sign = (intVal >= 0) ? 1.0f : -1.0f;
-    return (float)((std::abs(intVal) - intDead) / (32767.0f - intDead)) * sign;
+    float mag = (float)(std::abs(intVal) - intDead) / (32767.0f - intDead);
+    if (mag > 1.0f) mag = 1.0f;   // -32768 would give slightly more than 1.0
+    return mag * sign;
 }
 
 float Controller::GetLeftStickX() const

@@ -72,12 +72,14 @@ MODEL* ModelLoad(const char* FileName, bool preTransformVertices)
 					mesh->mVertices[v].x,
 					mesh->mVertices[v].y,
 					mesh->mVertices[v].z);
-				vertex[v].normal = XMFLOAT3(
-					mesh->mNormals[v].x,
-					mesh->mNormals[v].y,
-					mesh->mNormals[v].z);
+				// Meshes without normals / UVs have null arrays in assimp
+				vertex[v].normal = mesh->HasNormals()
+					? XMFLOAT3(mesh->mNormals[v].x, mesh->mNormals[v].y, mesh->mNormals[v].z)
+					: XMFLOAT3(0.0f, 1.0f, 0.0f);
 				//vertex[v].position = XMFLOAT3(mesh->mVertices[v].x, -mesh->mVertices[v].z, mesh->mVertices[v].y);
-				vertex[v].texCoord = XMFLOAT2(mesh->mTextureCoords[0][v].x, mesh->mTextureCoords[0][v].y);
+				vertex[v].texCoord = mesh->HasTextureCoords(0)
+					? XMFLOAT2(mesh->mTextureCoords[0][v].x, mesh->mTextureCoords[0][v].y)
+					: XMFLOAT2(0.0f, 0.0f);
 				vertex[v].color = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
 				//vertex[v].normal = XMFLOAT3(mesh->mNormals[v].x, -mesh->mNormals[v].z, mesh->mNormals[v].y);
 				for (int i = 0; i < 4; i++)
@@ -266,6 +268,7 @@ const aiNodeAnim* FindNodeAnim(const aiAnimation* animation, const std::string& 
 
 XMMATRIX InterpolatePosition(float time, const aiNodeAnim* channel)
 {
+	if (channel->mNumPositionKeys == 0) return XMMatrixIdentity();
 	if (channel->mNumPositionKeys == 1)
 	{
 		auto& p = channel->mPositionKeys[0].mValue;
@@ -277,13 +280,21 @@ XMMATRIX InterpolatePosition(float time, const aiNodeAnim* channel)
 		time > (float)channel->mPositionKeys[i + 1].mTime)
 		i++;
 
+	// Past the last key (e.g. duration/CustomEndTime beyond it): hold the last key.
+	// j = i + 1 used to read past the end of the key array here.
+	if (i + 1 >= channel->mNumPositionKeys)
+		{ auto& p = channel->mPositionKeys[i].mValue; return XMMatrixTranslation(p.x, p.y, p.z); }
+
 	UINT j = i + 1;
 	float dt =
 		(float)(channel->mPositionKeys[j].mTime -
 			channel->mPositionKeys[i].mTime);
 
-	float factor =
-		(time - (float)channel->mPositionKeys[i].mTime) / dt;
+	float factor = (dt > 1e-6f)
+		? (time - (float)channel->mPositionKeys[i].mTime) / dt
+		: 0.0f;
+	if (factor < 0.0f) factor = 0.0f;
+	if (factor > 1.0f) factor = 1.0f;
 
 	auto& a = channel->mPositionKeys[i].mValue;
 	auto& b = channel->mPositionKeys[j].mValue;
@@ -297,6 +308,7 @@ XMMATRIX InterpolatePosition(float time, const aiNodeAnim* channel)
 
 XMMATRIX InterpolateRotation(float time, const aiNodeAnim* channel)
 {
+	if (channel->mNumRotationKeys == 0) return XMMatrixIdentity();
 	if (channel->mNumRotationKeys == 1)
 	{
 		auto& q = channel->mRotationKeys[0].mValue;
@@ -309,13 +321,21 @@ XMMATRIX InterpolateRotation(float time, const aiNodeAnim* channel)
 		time > (float)channel->mRotationKeys[i + 1].mTime)
 		i++;
 
+	// Past the last key (e.g. duration/CustomEndTime beyond it): hold the last key.
+	// j = i + 1 used to read past the end of the key array here.
+	if (i + 1 >= channel->mNumRotationKeys)
+		{ auto& q = channel->mRotationKeys[i].mValue; return XMMatrixRotationQuaternion(XMVectorSet(q.x, q.y, q.z, q.w)); }
+
 	UINT j = i + 1;
 	float dt =
 		(float)(channel->mRotationKeys[j].mTime -
 			channel->mRotationKeys[i].mTime);
 
-	float factor =
-		(time - (float)channel->mRotationKeys[i].mTime) / dt;
+	float factor = (dt > 1e-6f)
+		? (time - (float)channel->mRotationKeys[i].mTime) / dt
+		: 0.0f;
+	if (factor < 0.0f) factor = 0.0f;
+	if (factor > 1.0f) factor = 1.0f;
 
 	auto& a = channel->mRotationKeys[i].mValue;
 	auto& b = channel->mRotationKeys[j].mValue;
@@ -329,6 +349,7 @@ XMMATRIX InterpolateRotation(float time, const aiNodeAnim* channel)
 
 XMMATRIX InterpolateScale(float time, const aiNodeAnim* channel)
 {
+	if (channel->mNumScalingKeys == 0) return XMMatrixIdentity();
 	if (channel->mNumScalingKeys == 1)
 	{
 		auto& s = channel->mScalingKeys[0].mValue;
@@ -340,13 +361,21 @@ XMMATRIX InterpolateScale(float time, const aiNodeAnim* channel)
 		time > (float)channel->mScalingKeys[i + 1].mTime)
 		i++;
 
+	// Past the last key (e.g. duration/CustomEndTime beyond it): hold the last key.
+	// j = i + 1 used to read past the end of the key array here.
+	if (i + 1 >= channel->mNumScalingKeys)
+		{ auto& s = channel->mScalingKeys[i].mValue; return XMMatrixScaling(s.x, s.y, s.z); }
+
 	UINT j = i + 1;
 	float dt =
 		(float)(channel->mScalingKeys[j].mTime -
 			channel->mScalingKeys[i].mTime);
 
-	float factor =
-		(time - (float)channel->mScalingKeys[i].mTime) / dt;
+	float factor = (dt > 1e-6f)
+		? (time - (float)channel->mScalingKeys[i].mTime) / dt
+		: 0.0f;
+	if (factor < 0.0f) factor = 0.0f;
+	if (factor > 1.0f) factor = 1.0f;
 
 	auto& a = channel->mScalingKeys[i].mValue;
 	auto& b = channel->mScalingKeys[j].mValue;
@@ -452,7 +481,9 @@ void ModelUpdateAnimation(MODEL* model, float deltaTime)
 	if (model->LoopAnimation)
 	{
 		// Loop: wrap time around
-		time = fmod(model->AnimationTime, duration);
+		// Keep the accumulator wrapped too, so float precision does not degrade over time
+		model->AnimationTime = fmodf(model->AnimationTime, duration);
+		time = model->AnimationTime;
 	}
 	else
 	{

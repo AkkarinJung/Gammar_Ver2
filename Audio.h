@@ -18,6 +18,12 @@ void PlayAudio(int Index, bool Loop = false);
 void SetMasterVolume(float Volume);
 void SetAudioVolume(int Index, float Volume);
 
+// BGM volume (option screen). Voices flagged as BGM are scaled by this (0..1).
+void SetAudioBgm(int Index, bool IsBgm);
+void SetBgmVolume(float Volume);
+float GetBgmVolume();
+float GetMasterVolume();
+
 // フェード制御
 void FadeInAudio(int Index, float Duration, float TargetVolume = 1.0f);
 void FadeOutAudio(int Index, float Duration);

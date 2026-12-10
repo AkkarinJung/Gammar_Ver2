@@ -50,6 +50,7 @@ void Effect_Finalize()
 	if (g_Texture != NULL)
 	{
 		g_Texture->Release();
+		g_Texture = NULL;
 	}
 }
 
@@ -104,6 +105,7 @@ void Effect_Draw()
 		if (g_Effect[i].Enable == true)
 		{
 			int		PatNo = (int)(g_Effect[i].FrameCount / 30.0f * 16.0f);
+			if (PatNo > 15) PatNo = 15;	// 4x4 sheet = frames 0..15 (FrameCount 30 gave 16)
 			XMFLOAT4	col(1.0f, 1.0f, 1.0f, 1.0f);	//îíêF
 			XMFLOAT2	size(BLOCK_WIDTH * 1.6f, BLOCK_HEIGHT * 1.6f);
 

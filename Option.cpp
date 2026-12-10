@@ -52,6 +52,28 @@ float g_mouseY = 0;
 
 static bool g_ShowExplan = false;
 
+// Slider range in screen pixels (same as the option rectangles: x = 580 .. 580 + 760)
+static const float kBarMinX = 580.0f;
+static const float kBarMaxX = 1340.0f;
+// Mouse sensitivity slider: the center of the bar is the default sensitivity 1.0
+static const float kMouseSensMax = 2.0f;
+static const float kMouseSensMin = 0.05f;
+
+static float BarPosFromFrac(float frac)
+{
+    if (frac < 0.0f) frac = 0.0f;
+    if (frac > 1.0f) frac = 1.0f;
+    return kBarMinX + (kBarMaxX - kBarMinX) * frac;
+}
+
+// Put the sliders where the current settings are
+static void Option_SyncBarPositions()
+{
+    g_BarPos[OPTION_SELECT_VOLUME] = BarPosFromFrac(g_MasterVolume / 100.0f);
+    g_BarPos[OPTION_SELECT_BGM] = BarPosFromFrac(g_BgmVolume / 100.0f);
+    g_BarPos[OPTION_SELECT_MOUSE] = BarPosFromFrac(g_MouseSensYaw / kMouseSensMax);
+}
+
 OptionRect g_OptionRect[OPTION_SELECT_MAX] = {};
 XMFLOAT2 g_OptionRectPos[OPTION_SELECT_MAX] ;
 
@@ -62,8 +84,9 @@ void Option_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
     g_pDevice = pDevice;
     g_pContext = pContext;
 
-    g_MasterVolume = 50.0f;
-    g_BgmVolume = 50.0f;
+    // Show the volumes that are really applied (0..100 on the slider, 0..1 in XAudio2)
+    g_MasterVolume = GetMasterVolume() * 100.0f;
+    g_BgmVolume = GetBgmVolume() * 100.0f;
 
     g_SelectedOption = OPTION_SELECT_NONE;
 
@@ -89,10 +112,7 @@ void Option_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 
 
     //オプションの初期値を画面中央に設定+
-    for (int i = 0; i < 3; i++)
-    {
-        g_BarPos[i] = (float)Direct3D_GetBackBufferWidth() / 2;
-    }
+    Option_SyncBarPositions();
 
     //テクスチャ読み込みなど
     TexMetadata		metadata;
@@ -163,20 +183,11 @@ void Option_Finalize()
 	SAFE_RELEASE(g_PadTexture);
 	SAFE_RELEASE(g_BlackTexture);
 
-    if (!g_BarTexture)
+    // (the old "if (!g_BarTexture)" checks tested the array address, were always false, and leaked these)
+    for (int i = 0; i < 3; i++)
     {
-        for (int i = 0; i < 3; i++)
-        {
-            SAFE_RELEASE(g_BarTexture[i]);
-		}
-    }
-
-    if (!g_SelectBarTexture)
-    {
-        for (int i = 0; i < 3; i++)
-        {
-            SAFE_RELEASE(g_SelectBarTexture[i]);
-        }
+        SAFE_RELEASE(g_BarTexture[i]);
+        SAFE_RELEASE(g_SelectBarTexture[i]);
     }
 
 	SAFE_RELEASE(g_SelectExplanTexture);
@@ -197,8 +208,8 @@ void Option_Update()
     const float SCREEN_HEIGHT = (float)Direct3D_GetBackBufferHeight();
 
     // 音量バーのX座標を中央に初期化
-    const float minX = 580.0f;
-    const float maxX = 1340.0f;
+    const float minX = kBarMinX;
+    const float maxX = kBarMaxX;
     
     static bool s_prevLeft = false;
     bool leftPressed = (ms.leftButton && !s_prevLeft);
@@ -243,7 +254,7 @@ void Option_Update()
                     }
                     g_MasterVolume = (g_BarPos[g_SelectedOption] - minX) / (maxX - minX)*100.0f;
 
-					SetMasterVolume(g_MasterVolume);
+					SetMasterVolume(g_MasterVolume / 100.0f); // slider is 0..100, XAudio2 expects 0..1 (100 = +40dB)
                     break;
                 case OPTION_SELECT_BGM:
                     g_BarPos[g_SelectedOption] = g_mouseX;
@@ -259,7 +270,7 @@ void Option_Update()
 
 					g_BgmVolume = (g_BarPos[g_SelectedOption] - minX) / (maxX - minX) * 100.0f;
 
-					SetAudioVolume(0, g_BgmVolume / 100.0f); // BGMの音量を設定
+					SetBgmVolume(g_BgmVolume / 100.0f); // scale every BGM voice (index 0 was just whichever sound loaded first) // BGMの音量を設定
                     break;
                 case OPTION_SELECT_MOUSE:
                     g_BarPos[g_SelectedOption] = g_mouseX;
@@ -273,28 +284,36 @@ void Option_Update()
                         g_BarPos[g_SelectedOption] = maxX;
                     }
 
-                    g_MouseSensYaw = (g_BarPos[g_SelectedOption] - minX) / (maxX - minX);
-					g_MouseSensPitch = (g_BarPos[g_SelectedOption] - minX) / (maxX - minX);
+                    // Center of the bar = default sensitivity 1.0 (was 0.5, and 0 at the left end froze the camera)
+                    g_MouseSensYaw = (g_BarPos[g_SelectedOption] - minX) / (maxX - minX) * kMouseSensMax;
+                    if (g_MouseSensYaw < kMouseSensMin) g_MouseSensYaw = kMouseSensMin;
+					g_MouseSensPitch = g_MouseSensYaw;
                     
 					SetCameraMouseSensitivity(g_MouseSensYaw, g_MouseSensPitch);
                     break;
+                // Buttons react to the click itself, not while the button is held
+                // (holding restarted the fade every frame, and Reset re-ran Option_Initialize
+                //  every frame, reloading all textures without releasing them)
                 case OPTION_SELECT_EXPLAN:
-                    g_ShowExplan = true;
+                    if (leftPressed) g_ShowExplan = true;
                     break;
                 case OPTION_SELECT_RESET:
-                    Option_Initialize(g_pDevice, g_pContext);
+                    if (leftPressed) Option_Reset();
                     break;
                 case OPTION_SELECT_BACK:
-                    XMFLOAT4 color(0.0f, 0.0f, 0.0f, 1.0f);
-                    SetFade(40.0f, color, FADE_OUT, SCENE_TITLE);
+                    if (leftPressed)
+                    {
+                        XMFLOAT4 color(0.0f, 0.0f, 0.0f, 1.0f);
+                        SetFade(40.0f, color, FADE_OUT, SCENE_TITLE);
+                    }
                     break;
                 }
             }
         }
 
-        
-		s_prevLeft = ms.leftButton;
     }
+
+    s_prevLeft = ms.leftButton;
 }
 void Option_Draw()
 {
@@ -469,13 +488,19 @@ void Option_Draw()
 
 }    
 
+// Restore the default settings and apply them
 void Option_Reset()
 {
-    g_MasterVolume = 1.0f;
-    g_BgmVolume = 1.0f;
+    g_MasterVolume = 100.0f;
+    g_BgmVolume = 100.0f;
+    SetMasterVolume(g_MasterVolume / 100.0f);
+    SetBgmVolume(g_BgmVolume / 100.0f);
 
-    g_MouseSensYaw = GetMouseSensYaw();
-    g_MouseSensPitch = GetMouseSensPitch();
+    g_MouseSensYaw = 1.0f;
+    g_MouseSensPitch = 1.0f;
+    SetCameraMouseSensitivity(g_MouseSensYaw, g_MouseSensPitch);
+
+    Option_SyncBarPositions();
 }
 
 void Explan_draw()

@@ -198,6 +198,12 @@ void SwitchLight_Update(void)
 		g_LightMode = false;
 	}
 
+	// No light object on this map: light mode would freeze both players with nothing to move
+	if (g_LightObjIndex < 0)
+	{
+		g_LightMode = false;
+	}
+
 	if (!g_LightMode) return;
 	if (g_LightObjIndex < 0) return;
 
@@ -211,8 +217,9 @@ void SwitchLight_Update(void)
 
 	XMFLOAT3 inputDir(0.0f, 0.0f, 0.0f);
 
-	if (IsInputPress(UpKey, gPad))    inputDir.y += 1.0f;
-	if (IsInputPress(DownKey, gPad))  inputDir.y -= 1.0f;
+	// Forward/back is the Z component (it was written to .y, which is never used, so W/S did nothing)
+	if (IsInputPress(UpKey, gPad))    inputDir.z += 1.0f;
+	if (IsInputPress(DownKey, gPad))  inputDir.z -= 1.0f;
 	if (IsInputPress(RightKey, gPad)) inputDir.x += 1.0f;
 	if (IsInputPress(LeftKey, gPad))  inputDir.x -= 1.0f;
 
@@ -227,8 +234,9 @@ void SwitchLight_Update(void)
 
 		if (fabsf(lx) > 1e-6f || fabsf(ly) > 1e-6f)
 		{
-			inputDir.x = -lx;
-			inputDir.z = -ly;
+			// Same mapping as the player: stick up = camera forward, stick right = camera right
+			inputDir.x = lx;
+			inputDir.z = ly;
 		}
 	}
 

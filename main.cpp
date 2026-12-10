@@ -35,7 +35,7 @@ char	g_DebugStr[2048];	//FPS•\Ž¦•¶Žš—ñ
 //=================================
 #define		CLASS_NAME	"DX21 Window"
 #define		WINDOW_CAPTION	"ƒ|ƒŠƒSƒ“•`‰æ"
-#define		SCREEN_WIDTH	(1980)
+#define		SCREEN_WIDTH	(1920)	// was 1980 (typo): 16:9 with 1080
 #define		SCREEN_HEIGHT	(1080)
 
 //===================================

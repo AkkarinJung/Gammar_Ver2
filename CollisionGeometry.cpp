@@ -237,10 +237,11 @@ XMFLOAT3 ClosestPointOnOBB(
     float sinY   = sinf(yawRad);
 
     XMFLOAT3 d = point - boxC;
+    // DirectXMath (left-handed) yaw: local X -> (c,0,-s), local Z -> (s,0,c)
     XMFLOAT3 localP = {
-        d.x * cosY + d.z * sinY,
+        d.x * cosY - d.z * sinY,
         d.y,
-       -d.x * sinY + d.z * cosY
+        d.x * sinY + d.z * cosY
     };
 
     XMFLOAT3 clamped = {
@@ -250,9 +251,9 @@ XMFLOAT3 ClosestPointOnOBB(
     };
 
     return XMFLOAT3{
-        boxC.x + clamped.x * cosY - clamped.z * sinY,
+        boxC.x + clamped.x * cosY + clamped.z * sinY,
         boxC.y + clamped.y,
-        boxC.z + clamped.x * sinY + clamped.z * cosY
+        boxC.z - clamped.x * sinY + clamped.z * cosY
     };
 }
 
@@ -263,9 +264,10 @@ static XMFLOAT3 ClosestPointOnOBB_Full(
     float yawRad = XMConvertToRadians(boxYawDeg);
     float cy = cosf(yawRad), sy = sinf(yawRad);
 
-    XMFLOAT3 axisX = { cy, 0, sy };
+    // Same convention as XMMatrixRotationY (used to draw / build the box)
+    XMFLOAT3 axisX = { cy, 0, -sy };
     XMFLOAT3 axisY = { 0, 1, 0 };
-    XMFLOAT3 axisZ = { -sy, 0, cy };
+    XMFLOAT3 axisZ = { sy, 0, cy };
 
     XMFLOAT3 d = point - boxC;
     float projX = Clamp(Dot(d, axisX), -boxH.x, boxH.x);
@@ -323,7 +325,7 @@ XMFLOAT3 GetOBBEscapeNormal(
     float yawRad = XMConvertToRadians(boxYawDeg);
     float cy = cosf(yawRad), sy = sinf(yawRad);
 
-    XMFLOAT3 axes[3] = { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } };
+    XMFLOAT3 axes[3] = { { cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy } };
     float    halfs[3] = { boxH.x, boxH.y, boxH.z };
 
     XMFLOAT3 d = point - boxC;
@@ -395,12 +397,17 @@ bool Resolve_Capsule2D_OBB(
     XMFLOAT3 capBottom = capsule.GetBottom();
 
     XMFLOAT3 boundHalf = capsule.GetBoundingHalfSize();
+    // World-space AABB extents of the rotated box (broadphase must include yaw)
+    float yawRadBP = XMConvertToRadians(boxYawDeg);
+    float cBP = fabsf(cosf(yawRadBP)), sBP = fabsf(sinf(yawRadBP));
+    float boxEx = cBP * boxHalf.x + sBP * boxHalf.z;
+    float boxEz = sBP * boxHalf.x + cBP * boxHalf.z;
     float dx = fabsf(capsule.center.x - boxCenter.x);
     float dy = fabsf(capsule.center.y - boxCenter.y);
     float dz = fabsf(capsule.center.z - boxCenter.z);
-    if (dx > boundHalf.x + boxHalf.x + 0.1f ||
+    if (dx > boundHalf.x + boxEx + 0.1f ||
         dy > boundHalf.y + boxHalf.y + 0.1f ||
-        dz > boundHalf.z + boxHalf.z + 0.1f)
+        dz > boundHalf.z + boxEz + 0.1f)
         return false;
 
     XMFLOAT3 closestSeg, closestBox;

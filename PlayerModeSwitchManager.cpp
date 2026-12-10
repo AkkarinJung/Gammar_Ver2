@@ -40,7 +40,8 @@ static ID3D11Device* g_pDevice = nullptr;
 static ID3D11DeviceContext* g_pContext = nullptr;
 static ID3D11ShaderResourceView* g_BillBoardTexture = nullptr;
 
-PLAYER* p = GetPlayer3D();
+// Solid check (CollisionState.cpp)
+extern bool Field_IsSolid(FIELD t);
 
 
 //=========================================================================================================
@@ -281,6 +282,8 @@ static bool FindGroundTopY_OnXZ(float x, float z, float startY, float maxDown, f
 	for (size_t i = 0; i < map.size(); ++i)
 	{
 		const MAPDATA& m = map[i];
+		// Only land on solid objects (not on goal / fountain / portal trigger volumes)
+		if (!Field_IsSolid(m.no)) continue;
 
 		const XMFLOAT3 half = Field_GetCollisionHalfSize(m);
 		if (x < m.pos.x - half.x || x > m.pos.x + half.x) continue;
@@ -307,7 +310,9 @@ static bool GetSwitchTargetFromPlayer3D(SWITCH_TARGET* outT)
 	PLAYER* p3 = GetPlayer3D();
 	if (!p3) return false;
 
-	const XMFLOAT3 rayO = p3->Position;
+	// Cast from the body center (Position is the feet; a ray at foot level can miss or graze the wall bottom)
+	XMFLOAT3 rayO = p3->Position;
+	rayO.y += Player3D_GetSolidHalfSize().y;
 	const XMFLOAT3 rayD = Player3D_GetForward();
 
 	std::vector<MAPDATA>& map = GetFieldMap();
@@ -420,8 +425,8 @@ static bool TrySwitch2DTo3D()
 		return false;
 
 	// 3Dプレイヤーは中心Y = 地面上面 + 半径Y
-	const XMFLOAT3 p3Half = Player3D_GetSolidHalfSize();
-	const XMFLOAT3 p3Pos = { landing.x, topY + p3Half.y, landing.z };
+	// Player3D.Position is the FEET (collider center = Position.y + half.y), so place the feet on the ground top
+	const XMFLOAT3 p3Pos = { landing.x, topY, landing.z };
 	const XMFLOAT3 p3Rot = { 0.0f, p2->Rotation.y, 0.0f };
 
 	Player3D_InitAt(p3Pos, p3Rot);
@@ -444,6 +449,10 @@ static bool TrySwitch2DTo3D()
 void PlayerModeSwitchManager_Init()
 {
 	g_Mode = MODE_3D;	
+
+	// Always start a scene in 3D: leaving a stage while in 2D left the 2D player / camera state behind
+	Player2D_SetActive(false);
+	Camera_Reset2DState();
 
 	g_pDevice = Direct3D_GetDevice();
 

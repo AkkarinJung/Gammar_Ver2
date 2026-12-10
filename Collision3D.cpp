@@ -30,8 +30,9 @@ static TRIGGER_SIDE CalcTriggerSide(const XMFLOAT3& playerC, const XMFLOAT3& tar
     PLAYER* p = GetPlayer3D();
     if (!p) return TRIGGER_SIDE_NONE;
 
-    float yaw = XMConvertToRadians(p->Rotation.y);
-    XMFLOAT3 fwd   = Normalize2D({ sinf(yaw), 0, cosf(yaw) });
+    // Model faces -Z: use the real facing direction (sin/cos of yaw was the player's back)
+    XMFLOAT3 f3    = Player3D_GetForward();
+    XMFLOAT3 fwd   = Normalize2D({ f3.x, 0, f3.z });
     XMFLOAT3 right = { fwd.z, 0, -fwd.x };
     XMFLOAT3 to    = { targetC.x - playerC.x, 0, targetC.z - playerC.z };
 

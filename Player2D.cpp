@@ -392,9 +392,10 @@ void Player2D_Gravity()
 	{
 		g_Player2D.Velocity.y += g_Player2D.Acceleration.y;
 
-		if (g_Player2D.Velocity.y < g_Player2D.gravityPower)
+		// Terminal velocity: use maxFallSpeed like the 3D player (gravityPower is not a speed limit)
+		if (g_Player2D.Velocity.y < g_Player2D.maxFallSpeed)
 		{
-			g_Player2D.Velocity.y = g_Player2D.gravityPower;
+			g_Player2D.Velocity.y = g_Player2D.maxFallSpeed;
 		}
 	}
 	else

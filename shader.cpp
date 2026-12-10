@@ -31,6 +31,19 @@ static ID3D11DeviceContext* g_pContext = nullptr;
 static ID3D11Buffer* g_pShadowMatrixBuffer = nullptr;
 static ID3D11Buffer* g_pShadowLightBuffer = nullptr;
 
+// Matches cbuffer Buffer4 (b4) in the HLSL. Padded to a multiple of 16 bytes because
+// UpdateSubresource copies the whole buffer size from the source pointer.
+struct ShadowLightData
+{
+	DirectX::XMFLOAT3 ShadowLightPos;
+	float ShadowPassMode;
+	float ShadowRadius;
+	DirectX::XMFLOAT3 pad2;
+	float ShadowIntensity;
+	float pad3[3];
+};
+static_assert(sizeof(ShadowLightData) % 16 == 0, "constant buffer size must be a multiple of 16");
+
 static ID3D11Buffer* g_pBoneBuffer = nullptr;
 
 bool Shader_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
@@ -121,7 +134,8 @@ bool Shader_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 	g_pDevice->CreateBuffer(&buffer_desc, nullptr, &g_pShadowMatrixBuffer);
 
-	buffer_desc.ByteWidth = sizeof(XMFLOAT4X4) * 2;
+	// Was sizeof(XMFLOAT4X4) * 2 (128 bytes) while only 36 bytes were uploaded -> stack over-read
+	buffer_desc.ByteWidth = sizeof(ShadowLightData);
 	buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 	g_pDevice->CreateBuffer(&buffer_desc, nullptr, &g_pShadowLightBuffer);
 
@@ -233,15 +247,6 @@ void Shader_SetShadowSampler(ID3D11SamplerState* sampler)
 
 void Shader_SetShadowLightData(const DirectX::XMFLOAT3& pos, float radius, float intensity, float shadowPassMode)
 {
-	struct ShadowLightData
-	{
-		DirectX::XMFLOAT3 ShadowLightPos;
-		float ShadowPassMode;
-		float ShadowRadius;
-		DirectX::XMFLOAT3 pad2;
-		float ShadowIntensity;
-	};
-
 	ShadowLightData data{};
 	data.ShadowLightPos = pos;
 	data.ShadowPassMode = shadowPassMode;
@@ -257,7 +262,7 @@ void Shader_SetBones(MODEL* model)
 {
 	XMMATRIX boneMatrices[MAX_BONES];
 
-	for (int i = 0; i < 100; i++)
+	for (int i = 0; i < MAX_BONES; i++)
 	{
 		boneMatrices[i] = XMMatrixIdentity();
 	}

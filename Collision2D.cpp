@@ -430,7 +430,7 @@ bool Player2DShadow_TopContact()
     const float kContactDown   = -(capsule.radius + 0.45f);
     const float kJumpEscapeVel = 0.02f;
     const bool  isRising       = (player->Velocity.y > kJumpEscapeVel);
-    const float kMaxWalkSlopeTan = 57.0f;
+    const float kMaxWalkSlopeTan = tanf(XMConvertToRadians(57.0f)); // 57 deg slope limit (was the raw angle, not its tangent)
 
     auto Dot3   = [](const XMFLOAT3& a, const XMFLOAT3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
     auto LenSqXZ = [](const XMFLOAT3& v) { return v.x * v.x + v.z * v.z; };

@@ -44,6 +44,7 @@ struct ShadowPrism
 
     // キャッシュ（再構築判定用）
     bool isValid = false;
+    bool buildAttempted = false;   // Shadow_Build was run with the cached inputs below
     int  casterIndex = -1;
     DirectX::XMFLOAT3 cachedLightPos{};
     DirectX::XMFLOAT3 cachedCasterPos{};

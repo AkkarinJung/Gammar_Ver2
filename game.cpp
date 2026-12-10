@@ -143,6 +143,8 @@ void Game_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	// BGM蛻晄悄蛹・
 	g_Bgm3D = LoadAudio("asset/Audio/stage.wav");  // 3D繝｢繝ｼ繝峨・BGM繝輔ぃ繧､繝ｫ蜷阪ｒ謖・ｮ・
 	g_Bgm2D = LoadAudio("asset/Audio/stageR.wav");  // 2D繝｢繝ｼ繝峨・BGM繝輔ぃ繧､繝ｫ蜷阪ｒ謖・ｮ・
+	SetAudioBgm(g_Bgm3D, true);	// follow the option screen BGM volume
+	SetAudioBgm(g_Bgm2D, true);
 
 	// 蛻晄悄迥ｶ諷九・3D繝｢繝ｼ繝峨↑縺ｮ縺ｧBGM3D繧貞・逕・
 	if (g_Bgm3D >= 0)

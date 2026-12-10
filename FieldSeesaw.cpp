@@ -153,8 +153,8 @@ float Seesaw_GetPlayerPosition(int seesawIndex, const XMFLOAT3& playerPos)
 	float dz = playerPos.z - board.pos.z;
 
 	float yawRad = XMConvertToRadians(board.rotate.y);
-	float localX = dx * cosf(-yawRad) - dz * sinf(-yawRad);
-	float localZ = dx * sinf(-yawRad) + dz * cosf(-yawRad);
+	float localX = dx * cosf(yawRad) - dz * sinf(yawRad);
+	float localZ = dx * sinf(yawRad) + dz * cosf(yawRad);
 
 	float boardLength = seesaw.params.boardLength;
 	if (boardLength < 0.01f) return 0.0f;
@@ -181,8 +181,10 @@ static float GetBoardSurfaceHeightAt(
 	float heightOffset = 0.0f;
 
 	// ŒX‚«Šp‚É‚æ‚è•Ð‘¤‚ªã‰º‚·‚éi¬Šp‹ßŽ—‚Å‚È‚­sin‚ðŽg—pj
-	if (seesaw.params.tiltAxis == SEESAW_TILT_X) heightOffset = sinf(tiltRad) * localZ;
-	else                                        heightOffset = sinf(tiltRad) * localX;
+	// RotationX(+a) lowers the +Z end; rotate.z is set to -tilt so the +X end is lowered too.
+	// The side the player stands on goes down, so the surface height is -sin(tilt) * local.
+	if (seesaw.params.tiltAxis == SEESAW_TILT_X) heightOffset = -sinf(tiltRad) * localZ;
+	else                                        heightOffset = -sinf(tiltRad) * localX;
 
 	// boardHalf.y ‚ð‘«‚µ‚Äã–Ê‚ÌY‚Ö
 	return baseCenterY + heightOffset + boardHalf.y;
@@ -213,8 +215,8 @@ bool Seesaw_IsPlayerOnBoard(int seesawIndex, const XMFLOAT3& playerPos)
 	float dz = playerPos.z - board.pos.z;
 
 	float yawRad = XMConvertToRadians(board.rotate.y);
-	float cosYaw = cosf(-yawRad);
-	float sinYaw = sinf(-yawRad);
+	float cosYaw = cosf(yawRad);
+	float sinYaw = sinf(yawRad);
 
 	float localX = dx * cosYaw - dz * sinYaw;
 	float localZ = dx * sinYaw + dz * cosYaw;
@@ -303,7 +305,8 @@ static void UpdateSingleSeesaw(int index, float deltaTime)
 		else
 		{
 			mapData[boardIdx].rotate.x = 0.0f;
-			mapData[boardIdx].rotate.z = params.tiltAngle;
+			// RotationZ(+a) raises the +X end, so negate it to make the heavier (player) side go down
+			mapData[boardIdx].rotate.z = -params.tiltAngle;
 		}
 	}
 }
@@ -559,11 +562,11 @@ void Seesaw_DebugDraw()
 			float dx = player->Position.x - board.pos.x;
 			float dz = player->Position.z - board.pos.z;
 			float yawRad = XMConvertToRadians(board.rotate.y);
-			float localX = dx * cosf(-yawRad) - dz * sinf(-yawRad);
-			float localZ = dx * sinf(-yawRad) + dz * cosf(-yawRad);
+			float localX = dx * cosf(yawRad) - dz * sinf(yawRad);
+			float localZ = dx * sinf(yawRad) + dz * cosf(yawRad);
 
 			float tiltRad = XMConvertToRadians(seesaw.params.tiltAngle);
-			float heightOffset = (seesaw.params.tiltAxis == SEESAW_TILT_X) ? (sinf(tiltRad) * localZ) : (sinf(tiltRad) * localX);
+			float heightOffset = (seesaw.params.tiltAxis == SEESAW_TILT_X) ? (-sinf(tiltRad) * localZ) : (-sinf(tiltRad) * localX);
 
 			float baseCenterY = board.pos.y + SEESAW_PARTS[1].colliderOffsetY;
 			float surfaceY = baseCenterY + heightOffset + boardHalf.y;

@@ -770,6 +770,13 @@ XMFLOAT3 Field_GetCollisionHalfSize(const MAPDATA& m)
 
 void Field_ReloadCurrentMap()
 {
+	// On the title screen, respawn must reload the title map, not a stage
+	if (GetScene() == SCENE_TITLE)
+	{
+		LoadMapFromFile("asset\\MapData\\stage_title.txt");
+		return;
+	}
+
 	GAME_STAGE currentStage = GetCurrentStage();
 
 	switch (currentStage)

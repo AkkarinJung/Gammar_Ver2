@@ -17,6 +17,7 @@ using namespace mu;
 // Constants
 static const float kPushMaxDist = 5.0f;     // Maximum distance to detect pushable object
 static const float kPushSpeed = 0.05f;      // Speed at which objects are pushed
+static const float kPushContactDist = 1.0f; // Ray distance (from player center) that counts as touching the object
 
 // State
 static PUSH_STATE g_PushState = PUSH_STATE_NONE;
@@ -29,14 +30,11 @@ static ID3D11Device* g_pDevice = nullptr;
 static ID3D11DeviceContext* g_pContext = nullptr;
 static ID3D11ShaderResourceView* g_BillBoardTexture = nullptr;
 
-// Get field half size
+// Get field half size (use the real collision size so custom colliders are respected,
+// matching what the player collision uses)
 static XMFLOAT3 Field_GetHalfSize(const MAPDATA& m)
 {
-    return XMFLOAT3{
-        BOX_RADIUS * m.scale.x,
-        BOX_RADIUS * m.scale.y,
-        BOX_RADIUS * m.scale.z
-    };
+    return Field_GetCollisionHalfSize(m);
 }
 
 // Check if field type is pushable
@@ -147,7 +145,7 @@ static bool RaycastOBB(
 }
 
 // Find pushable target from player's forward direction
-static bool FindPushableTarget(PUSH_TARGET* outT)
+static bool FindPushableTarget(PUSH_TARGET* outT, float* outDist = nullptr)
 {
     PLAYER* p3 = GetPlayer3D();
     if (!p3) return false;
@@ -202,6 +200,7 @@ static bool FindPushableTarget(PUSH_TARGET* outT)
 
     if (best.fieldIndex < 0) return false;
     if (outT) *outT = best;
+    if (outDist) *outDist = bestT;
     return true;
 }
 
@@ -303,6 +302,8 @@ void PlayerPushManager_Finalize()
     g_CurrentTarget.fieldIndex = -1;
 }
 
+// The player must still be facing and touching the same object
+// (a pure center-distance test let the object be pushed from several units away)
 static bool IsTargetStillValid(int fieldIndex, float maxDist)
 {
     PLAYER* p3 = GetPlayer3D();
@@ -314,16 +315,11 @@ static bool IsTargetStillValid(int fieldIndex, float maxDist)
     const MAPDATA& m = map[fieldIndex];
     if (!Field_IsPushable(m.no)) return false;
 
-    XMFLOAT3 playerPos = p3->Position;
-    playerPos.y += Player3D_GetSolidHalfSize().y;
+    XMFLOAT3 rayO = p3->Position;
+    rayO.y += Player3D_GetSolidHalfSize().y;
 
-    float dx = m.pos.x - playerPos.x;
-    float dy = m.pos.y - playerPos.y;
-    float dz = m.pos.z - playerPos.z;
-    float distSq = dx * dx + dy * dy + dz * dz;
-
-    float threshold = maxDist + 1.0f;
-    return distSq <= threshold * threshold;
+    float t = 0.0f;
+    return RaycastOBB(rayO, Player3D_GetForward(), m, maxDist, nullptr, &t);
 }
 
 void PlayerPushManager_Update()
@@ -379,7 +375,9 @@ void PlayerPushManager_Update()
         if (actionHeld && movingForward && !p3->isDash)
         {
             PUSH_TARGET target;
-            if (FindPushableTarget(&target))
+            float targetDist = FLT_MAX;
+            // Only start pushing when the player is actually touching the object
+            if (FindPushableTarget(&target, &targetDist) && targetDist <= kPushContactDist)
             {
                 g_CurrentTarget = target;
                 g_PushState = PUSH_STATE_PUSHING;
@@ -410,7 +408,7 @@ void PlayerPushManager_Update()
         }
 
         // Verify target is still valid and in range
-        if (!IsTargetStillValid(g_CurrentTarget.fieldIndex, kPushMaxDist)) 
+        if (!IsTargetStillValid(g_CurrentTarget.fieldIndex, kPushContactDist + 0.25f))
         {
             // Lost the target
             g_PushState = PUSH_STATE_NONE;

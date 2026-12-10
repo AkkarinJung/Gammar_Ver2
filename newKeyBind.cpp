@@ -62,7 +62,8 @@ bool IsInputUp(const InputKey& key, const Controller& pad)
 	// キーボード
 	if (key.keyboard != KK_NONE)
 	{
-		if (!Keyboard_IsKeyUp(key.keyboard))
+		// Released this frame: down last frame, up now ("!IsKeyUp" was true while the key was HELD)
+		if (Keyboard_IsKeyDown(key.keyboard, Keyboard_GetStateOld()) && Keyboard_IsKeyUp(key.keyboard))
 			return true;
 	}
 	// コントローラー

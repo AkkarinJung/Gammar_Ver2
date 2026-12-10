@@ -159,7 +159,7 @@ bool Direct3D_Initialize(HWND hWnd)
 	//å∏éZçáê¨
 	blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
 	blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
-	blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_SUBTRACT;//<<<<ï\é¶êF = îwåi - É|ÉäÉSÉì
+	blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_REV_SUBTRACT; // result = background - polygon (SUBTRACT gives polygon - background)
 	//	blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_REV_SUBTRACT;//<<<<ï\é¶êF = îwåi - É|ÉäÉSÉì
 	g_pDevice->CreateBlendState(&blendDesc, &bState[BLENDSTATE_SUB]);
 
@@ -203,6 +203,23 @@ void Direct3D_Finalize()
 {
 	releaseBackBuffer();
 
+	// Release every resource created from the device BEFORE the device/context themselves
+	SAFE_RELEASE(g_pShadowCubemapTex);
+	for (int i = 0; i < 6; i++) {
+		SAFE_RELEASE(g_pShadowCubemapRTV[i]);
+	}
+	SAFE_RELEASE(g_pShadowCubemapSRV);
+	SAFE_RELEASE(g_pShadowSamplerState);
+	SAFE_RELEASE(g_pShadowRasterizer);
+	SAFE_RELEASE(g_pShadowDepthTex);
+	SAFE_RELEASE(g_pShadowDepthDSV);
+
+	for (int i = 0; i < BLENDSTATE_MAX; i++) {
+		SAFE_RELEASE(bState[i]);
+	}
+	SAFE_RELEASE(g_DepthStateEnable);
+	SAFE_RELEASE(g_DepthStateDisable);
+
 	if (g_pSwapChain) {
 		g_pSwapChain->Release();
 		g_pSwapChain = nullptr;
@@ -217,17 +234,6 @@ void Direct3D_Finalize()
 		g_pDevice->Release();
 		g_pDevice = nullptr;
 	}
-
-	SAFE_RELEASE(g_pShadowCubemapTex);
-	for (int i = 0; i < 6; i++) {
-		SAFE_RELEASE(g_pShadowCubemapRTV[i]);
-	}
-	SAFE_RELEASE(g_pShadowCubemapSRV);
-	SAFE_RELEASE(g_pShadowSamplerState);
-	SAFE_RELEASE(g_pShadowRasterizer);
-
-	SAFE_RELEASE(g_pShadowDepthTex);
-	SAFE_RELEASE(g_pShadowDepthDSV);
 }
 
 void Direct3D_Clear()

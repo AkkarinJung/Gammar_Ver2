@@ -35,6 +35,7 @@ void Title_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 
 
 	g_BgmID = LoadAudio("asset\\Audio\\title.wav");	//サウンドロード
+	SetAudioBgm(g_BgmID, true);	// follow the option screen BGM volume
 	SetAudioVolume(g_BgmID, 0.05f);
 	PlayAudio(g_BgmID, true);	//再生開始（ループあり）
 

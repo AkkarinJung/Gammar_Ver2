@@ -26,6 +26,8 @@ struct AUDIO
 	float					CurrentVolume{};
 	float					TargetVolume{};
 	float					FadeSpeed{};
+
+	bool					IsBgm{};	// scaled by g_BgmVolume
 };
 
 //=========================================================================================================
@@ -39,6 +41,24 @@ struct AUDIO
 static IXAudio2* g_Xaudio{};
 static IXAudio2MasteringVoice* g_MasteringVoice{};
 static AUDIO g_Audio[AUDIO_MAX]{};
+static float g_BgmVolume = 1.0f;		// BGM volume set from the option screen (0..1)
+static float g_MasterVolume = 1.0f;	// last value passed to SetMasterVolume
+
+static bool IsValidIndex(int Index)
+{
+	return (Index >= 0 && Index < AUDIO_MAX);
+}
+
+// Apply CurrentVolume to the voice, scaled by the BGM volume for BGM voices
+static void ApplyVolume(int Index)
+{
+	if (g_Audio[Index].SourceVoice)
+	{
+		float v = g_Audio[Index].CurrentVolume;
+		if (g_Audio[Index].IsBgm) v *= g_BgmVolume;
+		g_Audio[Index].SourceVoice->SetVolume(v);
+	}
+}
 
 //=========================================================================================================
 // 初期化処理
@@ -104,7 +124,7 @@ void UpdateAudio()
 			}
 
 			// ボリューム適用
-			g_Audio[i].SourceVoice->SetVolume(g_Audio[i].CurrentVolume);
+			ApplyVolume(i);
 		}
 	}
 }
@@ -195,6 +215,7 @@ int LoadAudio(const char* FileName)
 	g_Audio[index].CurrentVolume = 1.0f;
 	g_Audio[index].TargetVolume = 1.0f;
 	g_Audio[index].FadeSpeed = 0.0f;
+	g_Audio[index].IsBgm = false;
 
 	return index;
 }
@@ -204,12 +225,16 @@ int LoadAudio(const char* FileName)
 //=========================================================================================================
 void UnloadAudio(int Index)
 {
+	if (!IsValidIndex(Index) || !g_Audio[Index].SourceVoice) return;
+
 	g_Audio[Index].SourceVoice->Stop();
 	g_Audio[Index].SourceVoice->DestroyVoice();
 
 	delete[] g_Audio[Index].SoundData;
 	g_Audio[Index].SoundData = nullptr;
 	g_Audio[Index].SourceVoice = nullptr;
+	g_Audio[Index].IsFading = false;
+	g_Audio[Index].IsBgm = false;
 }
 
 
@@ -220,6 +245,8 @@ void UnloadAudio(int Index)
 //=========================================================================================================
 void PlayAudio(int Index, bool Loop)
 {
+	if (!IsValidIndex(Index) || !g_Audio[Index].SourceVoice) return;
+
 	g_Audio[Index].SourceVoice->Stop();
 	g_Audio[Index].SourceVoice->FlushSourceBuffers();
 
@@ -251,19 +278,48 @@ void PlayAudio(int Index, bool Loop)
 
 void SetMasterVolume(float Volume)
 {
+	g_MasterVolume = Volume;
 	if (g_MasteringVoice)
 	{
 		g_MasteringVoice->SetVolume(Volume);
 	}
 }
 
+float GetMasterVolume()
+{
+	return g_MasterVolume;
+}
+
 void SetAudioVolume(int Index, float Volume)
 {
+	if (!IsValidIndex(Index)) return;
 	if (g_Audio[Index].SourceVoice)
 	{
-		g_Audio[Index].SourceVoice->SetVolume(Volume);
 		g_Audio[Index].CurrentVolume = Volume;
+		ApplyVolume(Index);
 	}
+}
+
+void SetAudioBgm(int Index, bool IsBgm)
+{
+	if (!IsValidIndex(Index)) return;
+	g_Audio[Index].IsBgm = IsBgm;
+	ApplyVolume(Index);
+}
+
+void SetBgmVolume(float Volume)
+{
+	if (Volume < 0.0f) Volume = 0.0f;
+	g_BgmVolume = Volume;
+	for (int i = 0; i < AUDIO_MAX; i++)
+	{
+		if (g_Audio[i].IsBgm) ApplyVolume(i);
+	}
+}
+
+float GetBgmVolume()
+{
+	return g_BgmVolume;
 }
 
 //=========================================================================================================
@@ -271,6 +327,13 @@ void SetAudioVolume(int Index, float Volume)
 //=========================================================================================================
 void FadeInAudio(int Index, float Duration, float TargetVolume)
 {
+	if (!IsValidIndex(Index)) return;
+	if (Duration <= 0.0f)
+	{
+		g_Audio[Index].IsFading = false;
+		SetAudioVolume(Index, TargetVolume);
+		return;
+	}
 	if (g_Audio[Index].SourceVoice)
 	{
 		g_Audio[Index].IsFading = true;
@@ -289,6 +352,8 @@ void FadeInAudio(int Index, float Duration, float TargetVolume)
 //=========================================================================================================
 void FadeOutAudio(int Index, float Duration)
 {
+	if (!IsValidIndex(Index)) return;
+	if (Duration <= 0.0f) Duration = 1.0f / 60.0f;	// avoid division by zero
 	if (g_Audio[Index].SourceVoice)
 	{
 		g_Audio[Index].IsFading = true;
@@ -303,6 +368,8 @@ void FadeOutAudio(int Index, float Duration)
 //=========================================================================================================
 void FadeOutAndStopAudio(int Index, float Duration)
 {
+	if (!IsValidIndex(Index)) return;
+	if (Duration <= 0.0f) Duration = 1.0f / 60.0f;	// avoid division by zero
 	if (g_Audio[Index].SourceVoice)
 	{
 		g_Audio[Index].IsFading = true;
