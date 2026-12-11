@@ -336,10 +336,8 @@ void Title_Manager_Draw()
 		XMMATRIX lightViewProj = Direct3D_GetCubemapFaceViewProj(face, lightPos, lightRadius);
 		Shader_SetShadowMatrix(lightViewProj);
 
-		{
-			XMMATRIX world = Light_GetWorldMatrix();
-			Light_DrawRaw(world, world * lightViewProj);
-		}
+		// The light's own bulb is not drawn here: the shadow map is rendered from inside it,
+		// so it can only block its own light (the game scene skips its light object for the same reason)
 
 		{
 			std::vector<MAPDATA>& Map = GetFieldMap();

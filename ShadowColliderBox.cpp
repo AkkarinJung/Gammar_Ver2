@@ -580,13 +580,34 @@ bool Shadow_Build(
 	if (hits.size() < 3) return false;
 
 	// 3) 最初のヒット面と同一平面（近い法線）だけを採用して影のベース点群を作る
-	const XMFLOAT3 basePlaneN = Normalize(hits[0].normal);
+	// Points must be on the same face: same normal AND same plane offset. Checking the normal
+	// only merged hits on two parallel walls at different depths (or the front and back of a
+	// thick wall) into one polygon. The face with the most hits is used, not just hits[0].
+	const float kSamePlaneDist = 0.05f;
+	auto OnPlane = [&](const HitData& ref, const HitData& h) -> bool
+		{
+			const XMFLOAT3 rn = Normalize(ref.normal);
+			if (Dot(Normalize(h.normal), rn) <= config.samePlaneDot) return false;
+			return std::fabs(Dot(h.point - ref.point, rn)) < kSamePlaneDist;
+		};
+
+	size_t bestRef = 0;
+	int bestCount = -1;
+	for (size_t r = 0; r < hits.size(); ++r)
+	{
+		int count = 0;
+		for (const auto& h : hits)
+			if (OnPlane(hits[r], h)) ++count;
+		if (count > bestCount) { bestCount = count; bestRef = r; }
+	}
+
+	const XMFLOAT3 basePlaneN = Normalize(hits[bestRef].normal);
 	std::vector<XMFLOAT3> basePts;
 	basePts.reserve(hits.size());
 
 	for (const auto& h : hits)
 	{
-		if (Dot(Normalize(h.normal), basePlaneN) > config.samePlaneDot)
+		if (OnPlane(hits[bestRef], h))
 			basePts.push_back(h.point);
 	}
 

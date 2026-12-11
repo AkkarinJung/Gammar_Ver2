@@ -157,16 +157,20 @@ float SampleShadowPCF(
     float dist,
     float3 normal)
 {
-    const int SAMPLE_COUNT = 6;
+    // Offsets must lie in the plane perpendicular to dir. The old fixed +-X/Y/Z offsets
+    // included the two parallel to dir, which do not move the sample at all, so on every
+    // face only 4 of the 6 samples did any filtering.
+    float3 refUp = (abs(dir.y) < 0.99f) ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 t1 = normalize(cross(refUp, dir));
+    float3 t2 = cross(dir, t1);
 
+    const int SAMPLE_COUNT = 9;
+    const float D = 0.7071f;
     float3 offsets[SAMPLE_COUNT] =
     {
-        float3(1, 0, 0),
-        float3(-1, 0, 0),
-        float3(0, 1, 0),
-        float3(0, -1, 0),
-        float3(0, 0, 1),
-        float3(0, 0, -1)
+        float3(0, 0, 0),
+        t1, -t1, t2, -t2,
+        (t1 + t2) * D, (t1 - t2) * D, (-t1 + t2) * D, (-t1 - t2) * D
     };
 
     // ================= ADAPTIVE RADIUS =================
@@ -177,7 +181,10 @@ float SampleShadowPCF(
     float sampleRadius = lerp(minRadius, maxRadius, dist01 * dist01);
 
     // ================= ADAPTIVE BIAS =================
-    float3 L = normalize(-Light.Dir.xyz);
+    // Point light: the direction to the light is -dir for this pixel.
+    // (Light.Dir is not a direction here: the title stores the light POSITION in it
+    //  and the game never sets it, so normalize() of it gave a wrong or NaN bias.)
+    float3 L = -dir;
     float NdotL = saturate(dot(normal, L));
 
     float bias = max(0.004f * (1.0f - NdotL), 0.001f);

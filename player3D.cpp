@@ -27,6 +27,11 @@ PLAYER g_Player3D;
 static ID3D11Device* g_pDevice;
 static ID3D11DeviceContext* g_pContext;
 static float g_StopTime = 0.0f;
+// isGround flips on/off every other frame while standing still (no gravity -> no overlap -> not grounded),
+// so jumps use a short grace window instead of the raw flag.
+static int g_GroundGraceFrames = 0;
+static const int kGroundGraceMax = 6;
+static bool Player3D_CanJump() { return g_GroundGraceFrames > 0; }
 
 // Clamp horizontal (XZ) speed by magnitude so diagonal movement is not faster than straight movement
 static void ClampHorizontalSpeed(XMFLOAT3& v, float maxSpeed)
@@ -73,6 +78,7 @@ void Player3D_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	g_Player3D.isAuto = false;
 	g_Player3D.isGround = false;
 	g_Player3D.fountainJumped = false;
+	g_GroundGraceFrames = 0;
 	// Restore the base speed: leaving a stage mid-dash would otherwise keep the doubled speed as the new base
 	g_Player3D.maxMoveSpeed = kDefaultMaxMoveSpeed;
 
@@ -183,6 +189,8 @@ void Player3D_Update()
 	}
 	
 	Player3D_Gravity();
+	if (g_Player3D.isGround) g_GroundGraceFrames = kGroundGraceMax;
+	else if (g_GroundGraceFrames > 0) --g_GroundGraceFrames;
 	Player3D_CheckGoal();
 
 	switch (g_Player3D.state)
@@ -264,6 +272,7 @@ void Player3D_Respawn()
 	g_Player3D.state = g_Player3D.FirstState;
 	g_Player3D.CurrentAnimIndex = g_Player3D.FirstAnim;
 	g_StopTime = g_Player3D.FirstStopTime;
+	g_GroundGraceFrames = 0;
 	g_Player3D.Quaternion = g_Player3D.FirstQuaternion;
 
 	g_Player3D.maxMoveSpeed = g_Player3D.FirstMaxMoveSpeed;
@@ -282,7 +291,7 @@ void Player3D_Move()
 	if (IsInputTrigger(JumpKey, gPad))
 	{
 		// Only accept a jump while grounded (pressing in the air used to lock input until landing)
-		if (!g_Player3D.fountainJumped && g_Player3D.isGround)
+		if (!g_Player3D.fountainJumped && Player3D_CanJump())
 		{
 			g_Player3D.state = PLAYER_STATE_JUMP;
 		}
@@ -451,8 +460,9 @@ void Player3D_Move()
 
 void Player3D_Jump()
 {
-	if (g_Player3D.isGround)
+	if (Player3D_CanJump())
 	{
+		g_GroundGraceFrames = 0;
 		ModelResetAnimation(g_Player3D.Model[PLAYER_ANIM_JUMP]);
 
 		g_Player3D.CurrentAnimIndex = PLAYER_ANIM_JUMP;
@@ -644,6 +654,7 @@ void Player3D_InitAt(const XMFLOAT3& pos, const XMFLOAT3& rot)
 	g_Player3D.state = PLAYER_STATE_MOVE;
 	g_Player3D.isGround = false;
 	g_StopTime = 0.0f;
+	g_GroundGraceFrames = 0;
 }
 
 void Player3D_SetActive(bool active)
@@ -697,7 +708,7 @@ void Player3D_Idle()
 {
 	if (IsInputTrigger(JumpKey, gPad))
 	{
-		if (!g_Player3D.fountainJumped && g_Player3D.isGround)
+		if (!g_Player3D.fountainJumped && Player3D_CanJump())
 		{
 			g_Player3D.state = PLAYER_STATE_JUMP;
 		}

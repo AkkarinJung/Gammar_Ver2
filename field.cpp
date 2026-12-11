@@ -187,7 +187,7 @@ void field_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 		}
 	}
 
-	
+
 
 	bool hasGround = false;
 	bool hasWall = false;
@@ -196,7 +196,7 @@ void field_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 		if (m.no == FIELD_WALL)   hasWall = true;
 	}
 
-	if (hasGround || hasWall || !Model[FIELD_OBJ_1] || !Model[FIELD_OBJ_2] || !Model[FIELD_OBJ_3] 
+	if (hasGround || hasWall || !Model[FIELD_OBJ_1] || !Model[FIELD_OBJ_2] || !Model[FIELD_OBJ_3]
 		|| !Model[FIELD_EMPTY_BOX]) EnsureBoxCreated();
 
 	if (!Model[FIELD_GROUND])
@@ -212,7 +212,7 @@ void field_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	}
 	if (!Model[FIELD_OBJ_BOX])
 	{
-		Model[FIELD_OBJ_BOX] = ModelLoad("asset\\model\\Box_test_08.fbx",true);
+		Model[FIELD_OBJ_BOX] = ModelLoad("asset\\model\\Box_test_08.fbx", true);
 	}
 	if (!Model[FIELD_OBJ_1])
 	{
@@ -255,18 +255,18 @@ void field_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	if (!Model[FIELD_STAGE_1])
 	{
 		Model[FIELD_STAGE_1] = ModelLoad("asset\\model\\arch.fbx");
-	}													
-	if (!Model[FIELD_STAGE_2])							
-	{													
+	}
+	if (!Model[FIELD_STAGE_2])
+	{
 		Model[FIELD_STAGE_2] = ModelLoad("asset\\model\\arch.fbx");
-	}													
-	if (!Model[FIELD_STAGE_3])							
-	{													
+	}
+	if (!Model[FIELD_STAGE_3])
+	{
 		Model[FIELD_STAGE_3] = ModelLoad("asset\\model\\arch.fbx");
-	}													
-														
-	if (!Model[FIELD_PORTAL_K])							
-	{													
+	}
+
+	if (!Model[FIELD_PORTAL_K])
+	{
 		Model[FIELD_PORTAL_K] = ModelLoad("asset\\model\\ball_k.fbx");
 	}
 
@@ -284,7 +284,7 @@ void field_Initialize(ID3D11Device* pDevice, ID3D11DeviceContext* pContext)
 	{
 		Model[FIELD_SEESAW_2] = ModelLoad("asset\\model\\Seesaw_siso.fbx");
 	}
-	
+
 }
 
 
@@ -409,7 +409,7 @@ void field_Draw(void)
 		Shader_SetWorldMatrix(WorldMatrix);
 		Shader_SetMatrix(WVP);
 
-		
+
 
 		if (Model[g_MapData[i].no])
 			ModelDraw(Model[g_MapData[i].no]);
@@ -521,6 +521,10 @@ void Field_DrawShadowMap(const XMMATRIX& world, const XMMATRIX& matrix, int i)
 		ModelDraw(Model[g_MapData[i].no]);
 		return;
 	}
+
+	// Bind the box texture: the pixel shader discards alpha < 0.1, and without this it sampled
+	// whatever texture was bound last (a model or UI texture), so boxes cast shadows with holes or none
+	g_pContext->PSSetShaderResources(0, 1, &g_Texture);
 
 	UINT stride = sizeof(Vertex3D);
 	UINT offset = 0;
